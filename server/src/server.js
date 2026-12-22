@@ -1,7 +1,7 @@
 // Thin Socket.IO layer: validates input at the boundary, runs the session store, maps errors and broadcasts.
 import { createServer as createHttpServer } from "node:http";
 import { Server } from "socket.io";
-import { ClientEvents, ErrorCodes, ServerEvents, SessionEndReasons } from "./protocol.js";
+import { ClientEvents, ErrorCodes, PROTOCOL_VERSION, ServerEvents, SessionEndReasons } from "./protocol.js";
 import { SessionError, SessionStore } from "./sessions.js";
 
 // Unknown or malformed codes one connection may try: more guesses need new connections, which a proxy can rate-limit.
@@ -63,6 +63,7 @@ export function createServer({ port, hostGracePeriodMs } = {}) {
   io.use((socket, next) => {
     if (usedConnections.has(socket.conn)) return next(new Error("One socket per connection"));
     usedConnections.add(socket.conn);
+    if (socket.handshake.auth.version !== PROTOCOL_VERSION) return next(new Error(ErrorCodes.VERSION_MISMATCH));
     next();
   });
   const store = new SessionStore({

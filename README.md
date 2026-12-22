@@ -241,6 +241,8 @@ The defaults suit a game on a local network. For a server reachable from the int
 
 Versions follow [Semantic Versioning](https://semver.org/). The app and the server are released together with the same number, set in `BuzzerTogether/app.json`, `BuzzerTogether/package.json` and `server/package.json`. Run the app and the server from the same version.
 
+The server refuses an app whose protocol version (`PROTOCOL_VERSION` in `protocol.js`) differs from its own, and the app then asks you to update the older one.
+
 ## Contributing
 
 Contributions are welcome. Report security problems privately: see [SECURITY.md](SECURITY.md). To contribute:
@@ -252,7 +254,7 @@ Contributions are welcome. Report security problems privately: see [SECURITY.md]
 5. Push your branch (`git push origin feature/my-feature`).
 6. Open a pull request.
 
-`server/src/protocol.js` and `BuzzerTogether/utils/protocol.js` must stay identical: a server test compares them.
+`server/src/protocol.js` and `BuzzerTogether/utils/protocol.js` must stay identical: a server test compares them. Bump `PROTOCOL_VERSION` in both when a change to the protocol breaks older apps or servers.
 
 ## License
 

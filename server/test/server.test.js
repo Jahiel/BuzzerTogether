@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { afterEach, test } from "node:test";
 import { io } from "socket.io-client";
-import { ClientEvents, ErrorCodes, Roles, RoundStatus, ServerEvents, SessionEndReasons } from "../src/protocol.js";
+import {
+  ClientEvents,
+  ErrorCodes,
+  PROTOCOL_VERSION,
+  Roles,
+  RoundStatus,
+  ServerEvents,
+  SessionEndReasons,
+} from "../src/protocol.js";
 import { createServer, MAX_FAILED_JOINS } from "../src/server.js";
 
 const TIMEOUT_MS = 2000;
@@ -21,7 +29,12 @@ afterEach(async () => {
 });
 
 function connect(auth = {}) {
-  const socket = io(url, { auth, transports: ["websocket"], reconnection: false, forceNew: true });
+  const socket = io(url, {
+    auth: { version: PROTOCOL_VERSION, ...auth },
+    transports: ["websocket"],
+    reconnection: false,
+    forceNew: true,
+  });
   clients.push(socket);
   return socket;
 }
@@ -164,6 +177,16 @@ test("a handshake naming no live seat gets NOT_FOUND", async () => {
   await start();
   const socket = connect({ code: "ABCD", token: "00000000-0000-4000-8000-000000000000" });
   assert.deepEqual(await waitFor(socket, ServerEvents.SESSION_ENDED), { reason: SessionEndReasons.NOT_FOUND });
+});
+
+test("another or a missing protocol version is refused, and the seat it names stays as it was", async () => {
+  await start();
+  const { code, alice, aliceSeat } = await startGame();
+  for (const version of [PROTOCOL_VERSION + 1, String(PROTOCOL_VERSION), undefined]) {
+    const socket = connect({ version, code, token: aliceSeat.token });
+    assert.equal((await waitFor(socket, "connect_error")).message, ErrorCodes.VERSION_MISMATCH);
+  }
+  assert.equal((await roomMembers(code)).includes(alice.id), true);
 });
 
 test("a player leaving frees their seat", async () => {
