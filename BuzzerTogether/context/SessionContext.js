@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { io } from "socket.io-client";
 
 import { normalizeCode } from "../utils/codeInput";
@@ -183,6 +184,7 @@ export function SessionProvider({ children }) {
     const socket = io(SERVER_URL, {
       transports: ["websocket"],
       autoConnect: false,
+      reconnectionDelayMax: 2000,
       // Runs on every (re)connection: the server re-binds our seat inside the handshake,
       // before it handles any event buffered while we were offline.
       auth: (send) =>
@@ -200,8 +202,19 @@ export function SessionProvider({ children }) {
     socket.on(ServerEvents.SESSION_ENDED, (data) => {
       if (seatRef.current) endSession(data?.reason);
     });
+    // "inactive" alone (the iOS notification center) does not suspend the app: only "background" counts.
+    let wasInBackground = false;
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "background") wasInBackground = true;
+      if (state !== "active" || !wasInBackground) return;
+      wasInBackground = false;
+      // The link may be dead but still look alive, and connect() alone does nothing while a reconnect is
+      // pending. Holding no seat, leave the socket alone: a create or join may be in flight.
+      if (seatRef.current) socket.disconnect().connect();
+    });
     socketRef.current = socket;
     return () => {
+      appState.remove();
       socketRef.current = null;
       socket.off();
       socket.disconnect();
