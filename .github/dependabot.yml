@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: monthly
+  # Security updates only: the Expo SDK pins the versions it supports, so upgrade with "npx expo install --fix".
+  - package-ecosystem: npm
+    directory: /BuzzerTogether
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
