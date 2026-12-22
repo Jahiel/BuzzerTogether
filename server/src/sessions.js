@@ -201,6 +201,14 @@ export class SessionStore {
     return { code: session.code, removedSocketId: player.socketId };
   }
 
+  // A new game with the same code and seats.
+  restart(socketId) {
+    const session = this.#requireHost(socketId);
+    for (const player of session.players.values()) player.score = 0;
+    session.round = newRound(RoundStatus.CLOSED);
+    return session.code;
+  }
+
   buzz(socketId) {
     const { session, seat } = this.#requireBinding(socketId);
     if (seat === session.host) throw new SessionError(ErrorCodes.NOT_PLAYER);

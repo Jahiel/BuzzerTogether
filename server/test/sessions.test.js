@@ -305,6 +305,32 @@ describe("remove", () => {
   });
 });
 
+describe("restart", () => {
+  test("resets every score and the round, keeping the code and the seats, even offline", () => {
+    const { store, code, alice, bob } = setup();
+    for (const { playerId } of [alice, bob]) store.adjustScore("host-socket", { playerId, delta: 1 });
+    store.open("host-socket");
+    store.buzz("alice-socket");
+    store.judge("host-socket", { playerId: alice.playerId, correct: false });
+    store.buzz("bob-socket");
+    store.disconnect("bob-socket");
+    assert.equal(store.restart("host-socket"), code);
+    const { round, players } = store.view(code);
+    assert.deepEqual(round, { status: RoundStatus.CLOSED, buzzedPlayerId: null, lockedOutPlayerIds: [] });
+    assert.deepEqual(players, [
+      { id: alice.playerId, name: "Alice", score: 0, connected: true },
+      { id: bob.playerId, name: "Bob", score: 0, connected: false },
+    ]);
+    assert.equal(store.resume("bob-socket-2", { code, token: bob.token }).joinAck.playerId, bob.playerId);
+  });
+
+  test("needs the host", () => {
+    const { store } = setup();
+    throwsCode(() => store.restart("alice-socket"), ErrorCodes.NOT_HOST);
+    throwsCode(() => store.restart("stranger"), ErrorCodes.NOT_IN_SESSION);
+  });
+});
+
 describe("connections", () => {
   test("disconnect marks the seat offline and is a no-op for an unbound socket", () => {
     const { store, code } = setup();

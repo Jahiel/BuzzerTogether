@@ -15,6 +15,7 @@ export const ClientEvents = Object.freeze({
   JUDGE_ROUND: "round:judge", // { playerId, correct } host only -> Ack
   ADJUST_SCORE: "score:adjust", // { playerId, delta } host only, in any round state; delta is 1 or -1 -> Ack
   REMOVE_PLAYER: "player:remove", // { playerId } host only, in any round state -> Ack; the player gets session:ended
+  RESTART_SESSION: "session:restart", // {} host only, in any round state: every score to 0, round closed -> Ack
   BUZZ: "round:buzz", // {} player only -> Ack
 });
 

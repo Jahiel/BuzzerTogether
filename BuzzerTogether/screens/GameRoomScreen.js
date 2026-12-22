@@ -35,6 +35,11 @@ const LEAVE_CONFIRM = {
   message: "Leave the game? Your score will be lost.",
   confirmLabel: "Leave",
 };
+const RESTART_CONFIRM = {
+  title: "New game",
+  message: "Start a new game with the same players? Every score goes back to 0.",
+  confirmLabel: "New game",
+};
 const removeConfirm = (name) => ({
   title: "Remove player",
   message: `Remove ${name} from the game? Their score will be lost.`,
@@ -59,6 +64,10 @@ function useChangeGuard(key) {
   };
 }
 
+// Between questions, once there is a score to reset.
+const canRestart = ({ round, players }) =>
+  round.status === RoundStatus.CLOSED && players.some((player) => player.score > 0);
+
 export default function GameRoomScreen() {
   const {
     role,
@@ -77,9 +86,11 @@ export default function GameRoomScreen() {
   const [selectedId, setSelectedId] = useState(null);
   // A corrected score can move the rows: repeated taps on "+1 point" must not select another player.
   const shownOrder = rankPlayers(session?.players ?? []).map((player) => player.id);
-  const guardOrder = useChangeGuard(shownOrder.join());
+  // The "New game" button moves the whole scoreboard when it comes and goes.
+  const restartShown = session !== null && canRestart(session);
+  const guardOrder = useChangeGuard(`${shownOrder.join()} ${restartShown}`);
   // Closing another player's buttons moves the tapped row up: a double tap must not hit its own buttons.
-  const guardSelection = useChangeGuard(selectedId);
+  const guardSelection = useChangeGuard(`${selectedId} ${restartShown}`);
   const playerActions = isHost && {
     selectedId,
     onSelect: guardOrder((id) => setSelectedId(id === selectedId ? null : id)),
@@ -251,7 +262,7 @@ function HostView({ session, leaving, onEnd }) {
 }
 
 function RoundCard({ session }) {
-  const { ready, openRound, closeRound, judge } = useSession();
+  const { ready, openRound, closeRound, judge, restartSession } = useSession();
   const { round, players } = session;
   const buzzedName = players.find((player) => player.id === round.buzzedPlayerId)?.name;
   const title =
@@ -264,6 +275,12 @@ function RoundCard({ session }) {
 
   const guard = useChangeGuard(`${round.status} ${round.buzzedPlayerId}`);
 
+  async function requestRestart() {
+    if (!(await confirm(RESTART_CONFIRM))) return;
+    const { ok } = await restartSession();
+    if (ok) AccessibilityInfo.announceForAccessibility("New game. Every score is back to 0.");
+  }
+
   if (round.status === RoundStatus.CLOSED) {
     return (
       <View accessibilityLiveRegion="polite" style={styles.card}>
@@ -272,6 +289,14 @@ function RoundCard({ session }) {
         </Text>
         <Text style={styles.body}>Read it out loud, then open the buzzers.</Text>
         <CustomButton label="Open buzzers" disabled={!ready} onPress={guard(() => openRound())} />
+        {canRestart(session) ? (
+          <CustomButton
+            label="New game"
+            variant="text"
+            disabled={!ready}
+            onPress={guard(requestRestart)}
+          />
+        ) : null}
       </View>
     );
   }
