@@ -49,6 +49,7 @@ Captured from a real game in the browser preview; fonts and spacing differ sligh
 
 - **Quick connection**: create or join a game session instantly. No account, just a nickname.
 - **Real-time buzzer**: press the buzzer to answer questions live.
+- **Felt and heard**: a player's phone vibrates when the buzzers open and when they buzz first; the host's phone vibrates and sounds a buzzer. The sound follows the phone's silent switch and volume.
 - **Rankings**: see the scores of all participants in real time.
 - **Fair by design**: the server decides who was first, so two phones can never both be first.
 - **Survives real life**: a phone that sleeps, loses the Wi-Fi or restarts the app gets its seat and score back.
@@ -186,7 +187,7 @@ buzzertogether/
     context/         SessionContext: socket connection and session state
     screens/         HomeScreen, GameRoomScreen
     utils/           server URL, protocol, theme, small helpers
-    assets/          logo, app icons, Inter font
+    assets/          logo, app icons, Inter font, buzzer sound
     .env.example
   server/            Node.js + Socket.IO server
     src/             index.js (entry point), server.js (HTTP and Socket.IO), sessions.js (game rules), protocol.js

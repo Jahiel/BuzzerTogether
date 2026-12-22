@@ -20,6 +20,7 @@ import { useAnnounce } from "../utils/announce";
 import { getBuzzerMode } from "../utils/buzzerMode";
 import { confirm } from "../utils/confirm";
 import { messageForEndReason } from "../utils/errorMessages";
+import { useHostFeedback, usePlayerFeedback } from "../utils/feedback";
 import { Roles, RoundStatus, SessionEndReasons } from "../utils/protocol";
 import { describeWinner } from "../utils/ranking";
 import { colors, fonts } from "../utils/theme";
@@ -160,6 +161,7 @@ function KeepAwake() {
 
 function HostView({ session, leaving, onEnd }) {
   const { ready } = useSession();
+  useHostFeedback(session.round.buzzedPlayerId);
   const count = session.players.length;
   const offline = session.players.filter((player) => !player.connected).length;
   const countText =
@@ -299,6 +301,8 @@ function PlayerView({ session, leaving, onLeave }) {
   const { players, round } = session;
   const score = players.find((player) => player.id === playerId)?.score ?? 0;
   const buzzedName = players.find((player) => player.id === round.buzzedPlayerId)?.name;
+  const mode = getBuzzerMode({ ready, session, playerId });
+  usePlayerFeedback(mode);
   return (
     <>
       <View style={styles.header}>
@@ -326,11 +330,7 @@ function PlayerView({ session, leaving, onLeave }) {
         <Text style={styles.body}>Your score</Text>
         <Text style={styles.myScore}>{score}</Text>
       </View>
-      <BuzzerButton
-        mode={getBuzzerMode({ ready, session, playerId })}
-        buzzedName={buzzedName}
-        onPress={() => buzz()}
-      />
+      <BuzzerButton mode={mode} buzzedName={buzzedName} onPress={() => buzz()} />
     </>
   );
 }

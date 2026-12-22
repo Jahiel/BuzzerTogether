@@ -8,6 +8,7 @@ import { Roles, RoundStatus } from "../utils/protocol";
 
 jest.mock("../context/SessionContext", () => ({ useSession: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: () => {} }));
+jest.mock("../utils/feedback", () => ({ useHostFeedback: () => {} }));
 
 const touchTarget = { measure: () => {} };
 const touch = {
