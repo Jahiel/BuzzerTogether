@@ -211,6 +211,34 @@ test("a player leaving frees their seat", async () => {
   assert.deepEqual(await send(bob, ClientEvents.BUZZ), { ok: false, error: ErrorCodes.NOT_IN_SESSION });
 });
 
+test("the host removes a player, who gets REMOVED, leaves the room and can join again", async () => {
+  await start();
+  const { code, host, alice, bob, bobSeat } = await startGame();
+  const target = { playerId: bobSeat.playerId };
+  assert.deepEqual(await send(alice, ClientEvents.REMOVE_PLAYER, target), { ok: false, error: ErrorCodes.NOT_HOST });
+  const ended = waitFor(bob, ServerEvents.SESSION_ENDED);
+  const left = [host, alice].map((socket) =>
+    waitFor(socket, ServerEvents.SESSION_STATE, ({ players }) => players.length === 1 && players[0].name === "Alice"),
+  );
+  assert.deepEqual(await send(host, ClientEvents.REMOVE_PLAYER, target), { ok: true });
+  assert.deepEqual(await ended, { reason: SessionEndReasons.REMOVED });
+  await Promise.all(left);
+  assert.equal((await roomMembers(code)).includes(bob.id), false);
+  assert.deepEqual(await send(bob, ClientEvents.BUZZ), { ok: false, error: ErrorCodes.NOT_IN_SESSION });
+  assert.equal((await send(bob, ClientEvents.JOIN_SESSION, { code, name: "Bob" })).ok, true);
+});
+
+test("a player removed while offline is refused when resuming", async () => {
+  await start();
+  const { code, host, bob, bobSeat } = await startGame();
+  const offline = waitFor(host, ServerEvents.SESSION_STATE, ({ players }) => players.some((p) => !p.connected));
+  bob.disconnect();
+  await offline;
+  assert.deepEqual(await send(host, ClientEvents.REMOVE_PLAYER, { playerId: bobSeat.playerId }), { ok: true });
+  const bobAgain = connect({ code, token: bobSeat.token });
+  assert.deepEqual(await waitFor(bobAgain, ServerEvents.SESSION_ENDED), { reason: SessionEndReasons.NOT_FOUND });
+});
+
 test("the host leaving ends the session for everyone with HOST_ENDED", async () => {
   await start();
   const { code, host, alice, bob } = await startGame();

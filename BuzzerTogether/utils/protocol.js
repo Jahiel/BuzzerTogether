@@ -14,6 +14,7 @@ export const ClientEvents = Object.freeze({
   CLOSE_ROUND: "round:close", // {} host only -> Ack
   JUDGE_ROUND: "round:judge", // { playerId, correct } host only -> Ack
   ADJUST_SCORE: "score:adjust", // { playerId, delta } host only, in any round state; delta is 1 or -1 -> Ack
+  REMOVE_PLAYER: "player:remove", // { playerId } host only, in any round state -> Ack; the player gets session:ended
   BUZZ: "round:buzz", // {} player only -> Ack
 });
 
@@ -32,6 +33,7 @@ export const SessionEndReasons = Object.freeze({
   HOST_ENDED: "HOST_ENDED", // the host left
   EXPIRED: "EXPIRED", // the host stayed offline longer than the server's grace period
   REPLACED: "REPLACED", // the same seat was resumed by another connection
+  REMOVED: "REMOVED", // the host removed this player
   NOT_FOUND: "NOT_FOUND", // a handshake resume named a session or seat that no longer exists
 });
 

@@ -151,7 +151,7 @@ Scan the QR code with Expo Go (Android) or the Camera app (iOS). In development 
 1. **Create a session**: launch the app, enter your nickname (1 to 20 visible characters; emoji are fine, but one can count as several) and tap "Create a session". You are the host: give the 4-character code on your screen to the players.
 2. **Join a session**: enter your nickname and the session code the host gave you, then tap "Join".
 3. **Buzz**: the host reads a question out loud and taps "Open buzzers". Press the big "BUZZ!" button to answer before the other players. Do not tap too early: a tap made before the buzzers open blocks your buzzer for 0.75 seconds.
-4. **Judge**: the host taps "Correct +1" (one point, the question ends) or "Wrong" (that player sits out the rest of the question and the buzzers reopen for the others). "Close buzzers" ends the question with no points, for example when nobody knows the answer. To correct a score at any time, tap the player in the scoreboard, then "-1 point" or "+1 point"; tap the player again to close the buttons.
+4. **Judge**: the host taps "Correct +1" (one point, the question ends) or "Wrong" (that player sits out the rest of the question and the buzzers reopen for the others). "Close buzzers" ends the question with no points, for example when nobody knows the answer. To correct a score at any time, tap the player in the scoreboard, then "-1 point" or "+1 point"; tap the player again to close the buttons. The "Remove" button there takes the player out of the game, even offline, and frees their nickname.
 5. **End the session**: the host taps "End session" and every connected phone shows the final scoreboard. If the host's phone is offline at that moment, players see the final scores when the 10-minute grace period runs out.
 
 A phone that goes to sleep, drops off the Wi-Fi or restarts the app appears offline to the others within about 20 seconds, and gets its seat and score back when it reconnects. Reopened mid-game, the app shows "Rejoining session `<code>`..." and a "Leave game" button until its seat is back. If the host stays offline for more than 10 minutes, the session ends.
@@ -200,9 +200,9 @@ There are no `android/` or `ios/` folders: the app uses Expo's Continuous Native
 ## Known limits
 
 - The first buzz to reach the server wins: a phone with a slow connection is at a disadvantage, so keep everyone on the same network.
-- The host cannot remove a player.
+- A player the host removed can join again with the session code, from 0 points.
 - There is no undo after "Correct +1" or "Wrong": the host can correct the score, but a player who sits out waits for the next question.
-- A player who leaves while offline keeps their nickname reserved until the session ends.
+- A player who leaves while offline keeps their nickname reserved until the host removes them or the session ends.
 - A player who is offline when the host ends the game does not see the final scores.
 
 ## Troubleshooting
@@ -235,7 +235,7 @@ The defaults suit a game on a local network. For a server reachable from the int
 - Run it behind a reverse proxy that terminates TLS, so the app connects over `https://` and `wss://`. The proxy must forward WebSocket upgrades: the app uses the WebSocket transport only.
 - Expose only the proxy: block the server port (3000 unless you set `PORT`) in the host firewall. The server listens on every interface, and a direct connection skips TLS and the proxy's limits.
 - Limit new connections per IP at the proxy. The proxy sees a WebSocket as one request, however many messages it carries, so the server caps what one connection can do: one Socket.IO socket, so one seat at most, and 10 failed joins (unknown or malformed session codes), after which it closes the connection. Filling the server (1000 sessions, 50 players each) or guessing codes then takes many new connections.
-- Session codes have 4 characters, so on an internet-facing server these limits only slow guessing down: anyone who gets a code can join the game, and the host cannot remove a player.
+- Session codes have 4 characters, so on an internet-facing server these limits only slow guessing down: anyone who gets a code can join the game. The host can remove a player, but a removed player can join again with the code.
 - Sessions live in memory: a restart ends every session. Run a single instance; instances do not share sessions.
 - Before store builds, replace `com.example.buzzertogether` with your own `android.package` and `ios.bundleIdentifier` in `BuzzerTogether/app.json`, and replace `logo.png`, `icon.png`, `adaptive-icon.png` and `favicon.png` in `BuzzerTogether/assets/` (see [License](#license)).
 
