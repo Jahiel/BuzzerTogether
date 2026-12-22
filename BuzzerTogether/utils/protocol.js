@@ -1,6 +1,10 @@
 // Contract between the BuzzerTogether app and server.
 // BuzzerTogether/utils/protocol.js and server/src/protocol.js must stay identical: a server test compares them.
 
+// The app sends it as `version` in the handshake auth; the server refuses any other with VERSION_MISMATCH.
+// Bump it for every change that breaks an app or a server of the previous version.
+export const PROTOCOL_VERSION = 1;
+
 // Client -> server. Every event is sent as (payload, ack); payload is an object, {} when empty.
 export const ClientEvents = Object.freeze({
   CREATE_SESSION: "session:create", // { name } -> JoinAck, the caller becomes the host
@@ -45,6 +49,7 @@ export const ErrorCodes = Object.freeze({
   INVALID_STATE: "INVALID_STATE",
   ROUND_NOT_OPEN: "ROUND_NOT_OPEN",
   LOCKED_OUT: "LOCKED_OUT",
+  VERSION_MISMATCH: "VERSION_MISMATCH", // the message of the connect_error, never in an ack
   INTERNAL_ERROR: "INTERNAL_ERROR",
 });
 

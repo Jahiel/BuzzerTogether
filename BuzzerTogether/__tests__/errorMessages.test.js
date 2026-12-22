@@ -27,6 +27,9 @@ describe("messageForError", () => {
     expect(messageForError(ErrorCodes.SESSION_NOT_FOUND)).toBe(
       "No session with this code. Check it with the host.",
     );
+    expect(messageForError(ErrorCodes.VERSION_MISMATCH)).toBe(
+      "This app and the game server have different versions. Update the older one.",
+    );
     expect(messageForError(ClientErrorCodes.SERVER_NOT_CONFIGURED)).toBe(
       "No valid game server address. Set EXPO_PUBLIC_SOCKET_SERVER_URL to an http:// or https:// URL with no path.",
     );

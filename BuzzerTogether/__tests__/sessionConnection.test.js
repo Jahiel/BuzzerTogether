@@ -5,8 +5,15 @@ import { io } from "socket.io-client";
 import { createRoot } from "test-renderer";
 
 import { SessionProvider, useSession } from "../context/SessionContext";
-import { ClientErrorCodes } from "../utils/errorMessages";
-import { ClientEvents, ErrorCodes, Roles, RoundStatus, ServerEvents } from "../utils/protocol";
+import { ClientErrorCodes, messageForError } from "../utils/errorMessages";
+import {
+  ClientEvents,
+  ErrorCodes,
+  PROTOCOL_VERSION,
+  Roles,
+  RoundStatus,
+  ServerEvents,
+} from "../utils/protocol";
 
 jest.mock("socket.io-client", () => ({ io: jest.fn() }));
 jest.mock("@react-native-async-storage/async-storage", () =>
@@ -30,9 +37,13 @@ function createFakeSocket() {
     active: false,
     connected: false,
     sent: [],
+    sendBuffer: [],
     io: { engine: { close: jest.fn(() => socket.drop()) } },
     on: (event, listener) => ((listeners[event] ??= []).push(listener), socket),
-    off: jest.fn(),
+    off: (event, listener) => {
+      if (event) listeners[event] = listeners[event].filter((other) => other !== listener);
+    },
+    listenerCount: (event) => listeners[event].length,
     connect: jest.fn(() => ((socket.active = true), socket)),
     disconnect: jest.fn(() => ((socket.active = false), socket.drop(), socket)),
     timeout: () => ({
@@ -43,6 +54,11 @@ function createFakeSocket() {
     open: () => {
       socket.connected = true;
       socket.receive("connect");
+    },
+    // As socket.io-client does when the server's middleware refuses the handshake: it stops trying.
+    refuse: (message) => {
+      socket.active = false;
+      socket.receive("connect_error", new Error(message));
     },
     drop: () => {
       if (!socket.connected) return;
@@ -122,7 +138,73 @@ describe("a seat stored before the app restarted", () => {
     expect(current()).toMatchObject({ rejoining: null, session: null });
     expect(socket.disconnect).toHaveBeenCalled();
     expect(await AsyncStorage.getItem(SEAT_KEY)).toBeNull();
-    expect(handshake()).not.toHaveProperty("token");
+    expect(handshake().token).toBeUndefined();
+  });
+});
+
+describe("a server of another protocol version", () => {
+  const notice = messageForError(ErrorCodes.VERSION_MISMATCH);
+
+  test("is told the app's version, with or without a seat", async () => {
+    await start();
+    expect(handshake().version).toBe(PROTOCOL_VERSION);
+    await join("t1");
+    expect(handshake()).toEqual({ version: PROTOCOL_VERSION, code: "AB2C", token: "t1" });
+  });
+
+  test("ends the resume of a stored seat with a notice", async () => {
+    await AsyncStorage.setItem(SEAT_KEY, JSON.stringify({ code: "AB2C", token: "t1" }));
+    await start();
+    await act(async () => socket.refuse(ErrorCodes.VERSION_MISMATCH));
+    expect(current()).toMatchObject({ rejoining: null, session: null, notice });
+    expect(await AsyncStorage.getItem(SEAT_KEY)).toBeNull();
+  });
+
+  test("sends a seated player home with a notice when a reconnection is refused", async () => {
+    await start();
+    await join("t1");
+    await act(async () => socket.drop());
+    await act(async () => socket.refuse(ErrorCodes.VERSION_MISMATCH));
+    expect(current()).toMatchObject({ session: null, role: null, gameOver: null, notice });
+    expect(await AsyncStorage.getItem(SEAT_KEY)).toBeNull();
+  });
+
+  test("fails a join at once and drops the buffered event", async () => {
+    await start();
+    let result;
+    await act(async () => {
+      result = current().joinSession("AB2C", "Ann");
+    });
+    socket.sendBuffer.push(lastSent());
+    await act(async () => socket.refuse(ErrorCodes.VERSION_MISMATCH));
+    expect(await result).toEqual({ ok: false, code: ErrorCodes.VERSION_MISMATCH, message: notice });
+    expect(current().notice).toBeNull(); // the message shows under the button pressed
+    expect(socket.sendBuffer).toEqual([]);
+    expect(socket.listenerCount("connect_error")).toBe(1); // only the provider's own
+    await act(async () => lastSent().reject(new Error("timeout"))); // must not surface as unhandled
+  });
+
+  test("is not confused with a network failure, which is retried", async () => {
+    await start();
+    await join("t1");
+    await act(async () => socket.drop());
+    await act(async () => socket.receive("connect_error", new Error("websocket error")));
+    expect(current()).toMatchObject({ session: view, notice: null });
+    expect(handshake().token).toBe("t1");
+  });
+
+  test("a join waits through a network failure for the next try", async () => {
+    await start();
+    let result;
+    await act(async () => {
+      result = current().joinSession("AB2C", "Ann");
+    });
+    await act(async () => socket.receive("connect_error", new Error("websocket error")));
+    await act(async () => {
+      socket.open();
+      lastSent().resolve({ ok: true, ...joinAck("t1") });
+    });
+    expect(await result).toEqual({ ok: true });
   });
 });
 

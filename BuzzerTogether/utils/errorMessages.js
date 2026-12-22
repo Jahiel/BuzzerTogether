@@ -24,6 +24,10 @@ const errorMessages = new Map([
   [ErrorCodes.INVALID_STATE, "The round has already moved on."],
   [ErrorCodes.ROUND_NOT_OPEN, "The buzzers are closed."],
   [ErrorCodes.LOCKED_OUT, "You already answered this question."],
+  [
+    ErrorCodes.VERSION_MISMATCH,
+    "This app and the game server have different versions. Update the older one.",
+  ],
   [ErrorCodes.INTERNAL_ERROR, SOMETHING_WENT_WRONG],
   [
     ClientErrorCodes.SERVER_UNREACHABLE,
