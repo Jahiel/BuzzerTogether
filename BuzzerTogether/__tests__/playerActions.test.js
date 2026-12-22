@@ -19,6 +19,7 @@ const touchTarget = { measure: () => {} };
 const activation = { currentTarget: touchTarget, target: touchTarget, nativeEvent: {} };
 const adjustScore = jest.fn();
 const removePlayer = jest.fn();
+const restartSession = jest.fn();
 
 let root;
 beforeEach(() => {
@@ -26,6 +27,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   adjustScore.mockClear();
   removePlayer.mockReset().mockResolvedValue({ ok: true });
+  restartSession.mockReset().mockResolvedValue({ ok: true });
   confirm.mockReset().mockResolvedValue(true);
   root = createRoot();
 });
@@ -44,7 +46,7 @@ function show({ ann = 1, bob = 1, bobConnected = true, ...value } = {}) {
   ].sort((a, b) => b.score - a.score);
   const session = { code: "AB2C", hostName: "Host", hostConnected: true, round, players };
   const host = { ready: true, role: Roles.HOST, playerId: null, session };
-  useSession.mockReturnValue({ ...host, adjustScore, removePlayer, ...value });
+  useSession.mockReturnValue({ ...host, adjustScore, removePlayer, restartSession, ...value });
   return act(async () => root.render(<GameRoomScreen />));
 }
 
@@ -142,6 +144,61 @@ test("a player, even offline, is removed only once the host confirms their name"
   await press(REMOVE_PLAYER);
   expect(announce).toHaveBeenCalledWith("Bob was removed.");
   announce.mockRestore();
+});
+
+test("a new game starts only once the host confirms", async () => {
+  const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  const started = "New game. Every score is back to 0.";
+  await show();
+  await press("New game");
+  expect(confirm).not.toHaveBeenCalled(); // a double tap on "Correct +1" or "Close buzzers"
+  await wait(400);
+  confirm.mockResolvedValueOnce(false);
+  await press("New game");
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(restartSession).not.toHaveBeenCalled();
+  restartSession.mockResolvedValueOnce({ ok: false });
+  await press("New game");
+  expect(restartSession).toHaveBeenCalledTimes(1);
+  expect(announce).not.toHaveBeenCalledWith(started);
+  await press("New game");
+  expect(announce).toHaveBeenCalledWith(started);
+  announce.mockRestore();
+});
+
+test("a new game is offered to the host only, between questions, once someone has points", async () => {
+  await show({ ann: 0, bob: 1 });
+  expect(find("New game")).not.toBeNull();
+  await show({ ready: false });
+  expect(find("New game").props.accessibilityState.disabled).toBe(true);
+  await show({ ann: 0, bob: 0 });
+  expect(find("New game")).toBeNull();
+  const { session } = useSession();
+  const players = session.players.map((player) => ({ ...player, score: 1 }));
+  const open = { ...session.round, status: RoundStatus.OPEN };
+  await show({ session: { ...session, players, round: open } });
+  expect(find("New game")).toBeNull();
+  await show({ role: Roles.PLAYER, playerId: "p1" });
+  expect(find("New game")).toBeNull();
+});
+
+test("a tap right after the New game button moved the scoreboard is ignored", async () => {
+  await show({ ann: 0, bob: 0 });
+  await wait(400);
+  await press("1. Bob, 0 points");
+  await wait(400);
+  await show({ ann: 0, bob: 0, bobConnected: false }); // nothing moved
+  await press(ADD);
+  expect(adjustScore).toHaveBeenCalledTimes(1);
+  await show({ ann: 1, bob: 0 }); // New game appears, the order stays
+  await wait(399);
+  await press(ADD);
+  await press("2. Bob, 0 points");
+  expect(adjustScore).toHaveBeenCalledTimes(1);
+  expect(find(ADD)).not.toBeNull();
+  await wait(1);
+  await press(ADD);
+  expect(adjustScore).toHaveBeenCalledTimes(2);
 });
 
 test("no point can be removed at 0, and no action works while reconnecting", async () => {

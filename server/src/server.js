@@ -154,6 +154,7 @@ export function createServer({ port, hostGracePeriodMs } = {}) {
       if (removedSocketId !== null) endSeat(removedSocketId, code, SessionEndReasons.REMOVED);
       broadcast(code);
     });
+    on(ClientEvents.RESTART_SESSION, () => broadcast(store.restart(socket.id)));
     on(ClientEvents.BUZZ, () => broadcast(store.buzz(socket.id)));
 
     socket.on("disconnect", () =>
