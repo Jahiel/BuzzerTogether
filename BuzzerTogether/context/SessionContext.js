@@ -10,6 +10,7 @@ import {
   ClientEvents,
   ErrorCodes,
   Limits,
+  PROTOCOL_VERSION,
   Roles,
   ServerEvents,
   SessionEndReasons,
@@ -131,7 +132,7 @@ export function roomReducer(room, action) {
       if (room.gameOver) return room;
       return { ...outside, notice: messageForEndReason(action.reason) };
     }
-    case "left": // left a session, or gave up rejoining one
+    case "left": // left a session, gave up rejoining one, or was refused by the server (with a notice)
       return {
         ...room,
         ready: room.connected,
@@ -139,6 +140,7 @@ export function roomReducer(room, action) {
         role: null,
         playerId: null,
         session: null,
+        notice: action.notice ?? room.notice,
       };
     case "gameOverDismissed":
       return { ...room, gameOver: null };
@@ -188,10 +190,22 @@ export function SessionProvider({ children }) {
       // Runs on every (re)connection: the server re-binds our seat inside the handshake,
       // before it handles any event buffered while we were offline.
       auth: (send) =>
-        send(seatRef.current ? { code: seatRef.current.code, token: seatRef.current.token } : {}),
+        send({
+          version: PROTOCOL_VERSION,
+          code: seatRef.current?.code,
+          token: seatRef.current?.token,
+        }),
     });
     socket.on("connect", () => dispatch({ type: "connected", holdsSeat: seatRef.current !== null }));
     socket.on("disconnect", () => dispatch({ type: "disconnected" }));
+    // Any other connect_error is a network failure, which socket.io-client retries on its own.
+    socket.on("connect_error", ({ message }) => {
+      if (message !== ErrorCodes.VERSION_MISMATCH) return;
+      socket.sendBuffer = []; // or a later connection would send what this one was refused
+      if (!seatRef.current) return; // a create or join in flight reports it itself (see enter)
+      forgetSeat();
+      dispatch({ type: "left", notice: messageForError(message) });
+    });
     socket.on(ServerEvents.SESSION_STATE, (session) => {
       if (isSessionView(session)) dispatch({ type: "state", session });
     });
@@ -219,7 +233,7 @@ export function SessionProvider({ children }) {
       socket.off();
       socket.disconnect();
     };
-  }, [enterSession, endSession]);
+  }, [enterSession, endSession, forgetSeat]);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,11 +262,24 @@ export function SessionProvider({ children }) {
     const socket = socketRef.current;
     if (!socket) return failure(ClientErrorCodes.SERVER_NOT_CONFIGURED);
     if (!socket.active) socket.connect();
+    let onConnectError;
+    // A refused handshake is final and no ack will come: do not wait for the timeout.
+    const refusal = new Promise((resolve) => {
+      onConnectError = ({ message }) => {
+        if (message === ErrorCodes.VERSION_MISMATCH) resolve({ ok: false, error: message });
+      };
+    });
+    socket.on("connect_error", onConnectError);
     let ack;
     try {
-      ack = await socket.timeout(ACK_TIMEOUT_MS).emitWithAck(event, payload);
+      ack = await Promise.race([
+        socket.timeout(ACK_TIMEOUT_MS).emitWithAck(event, payload),
+        refusal,
+      ]);
     } catch {
       return failure(ClientErrorCodes.SERVER_UNREACHABLE);
+    } finally {
+      socket.off("connect_error", onConnectError);
     }
     // Holding no seat, this connection is still bound to the seat of a create or join whose ack
     // timed out. A new connection drops that binding (the stray seat goes offline): send again once.
