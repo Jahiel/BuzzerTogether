@@ -1,5 +1,5 @@
 import { act } from "react";
-import { createRoot } from "test-renderer"; // installed by jest-expo
+import { createRoot } from "test-renderer";
 
 import BuzzerButton from "../components/BuzzerButton";
 import { useSession } from "../context/SessionContext";
