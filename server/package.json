@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Real-time Socket.IO game server for BuzzerTogether.",
   "private": true,
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
