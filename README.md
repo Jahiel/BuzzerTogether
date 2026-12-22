@@ -150,7 +150,7 @@ Scan the QR code with Expo Go (Android) or the Camera app (iOS). In development 
 0. **Set up the room**: start the server and the app (see [Getting started](#getting-started)), with every phone on the same Wi-Fi and BuzzerTogether open in Expo Go.
 1. **Create a session**: launch the app, enter your nickname (1 to 20 visible characters; emoji are fine, but one can count as several) and tap "Create a session". You are the host: give the 4-character code on your screen to the players.
 2. **Join a session**: enter your nickname and the session code the host gave you, then tap "Join".
-3. **Buzz**: the host reads a question out loud and taps "Open buzzers". Press the big "BUZZ!" button to answer before the other players.
+3. **Buzz**: the host reads a question out loud and taps "Open buzzers". Press the big "BUZZ!" button to answer before the other players. Do not tap too early: a tap made before the buzzers open blocks your buzzer for 0.75 seconds.
 4. **Judge**: the host taps "Correct +1" (one point, the question ends) or "Wrong" (that player sits out the rest of the question and the buzzers reopen for the others). "Close buzzers" ends the question with no points, for example when nobody knows the answer.
 5. **End the session**: the host taps "End session" and every connected phone shows the final scoreboard. If the host's phone is offline at that moment, players see the final scores when the 10-minute grace period runs out.
 

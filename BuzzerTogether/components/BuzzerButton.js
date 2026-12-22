@@ -1,7 +1,8 @@
-import { useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useAnnounce } from "../utils/announce";
+import { getPenaltyLeft } from "../utils/buzzerMode";
 import { colors, fonts } from "../utils/theme";
 
 const SIZE = 232;
@@ -10,7 +11,7 @@ const SIZE = 232;
 const RIM = 12;
 const RESTING = 8;
 
-// One look per mode returned by getBuzzerMode.
+// One look per mode returned by getBuzzerMode, plus tooEarly: open, but still penalized.
 const looks = {
   open: {
     label: "BUZZ!",
@@ -25,6 +26,13 @@ const looks = {
     face: colors.idle,
     rim: colors.idleRim,
     caption: "Waiting for the host to open the buzzers",
+  },
+  tooEarly: {
+    label: "WAIT",
+    labelSize: 34,
+    face: colors.idle,
+    rim: colors.idleRim,
+    caption: "Too early!",
   },
   lockedOut: {
     label: "OUT",
@@ -50,10 +58,24 @@ const looks = {
   },
 };
 
-export default function BuzzerButton({ mode, buzzedName, onPress }) {
+const ignoreActivation = () => {};
+
+export default function BuzzerButton({ mode: roundMode, buzzedName, onPress }) {
+  // When the last touch made while waiting happened, null once its penalty is over.
+  const [earlyTouchAt, setEarlyTouchAt] = useState(null);
+  useEffect(() => {
+    if (earlyTouchAt === null) return undefined;
+    const timer = setTimeout(() => setEarlyTouchAt(null), getPenaltyLeft(earlyTouchAt, Date.now()));
+    return () => clearTimeout(timer);
+  }, [earlyTouchAt]);
+
+  const penalized = earlyTouchAt !== null;
+  const mode = roundMode === "open" && penalized ? "tooEarly" : roundMode;
   const look = looks[mode] ?? looks.offline;
   const enabled = mode === "open";
-  const caption = mode === "lost" ? `${buzzedName || "Someone"} buzzed first` : look.caption;
+  let caption = look.caption;
+  if (mode === "lost") caption = `${buzzedName || "Someone"} buzzed first`;
+  if (mode === "waiting" && penalized) caption = "Too early! Wait for the buzzers.";
   const faceTop = enabled ? 0 : RIM - RESTING;
   useAnnounce(enabled ? `Buzzers open. ${caption}` : caption);
 
@@ -70,14 +92,34 @@ export default function BuzzerButton({ mode, buzzedName, onPress }) {
     touched.current = false;
   }
 
+  // Sees every touch without claiming it. The Pressable stays disabled, so it is announced as such
+  // and drops the activations that screen readers send without a touch.
+  function watchTouchStart() {
+    if (mode === "waiting") setEarlyTouchAt(Date.now());
+    // On the web, a touch held until the buzzer opens can still end in onPress: it must not buzz.
+    if (Platform.OS === "web" && !enabled) touched.current = true;
+    return false;
+  }
+  // Lifted before the opening: no onPress follows, and the next screen reader activation must count.
+  function watchTouchEnd() {
+    if (!enabled) touched.current = false;
+  }
+
   return (
     <View style={styles.wrap}>
-      <View style={styles.buzzer}>
+      <View
+        onStartShouldSetResponderCapture={watchTouchStart}
+        onPointerUp={watchTouchEnd}
+        onPointerCancel={watchTouchEnd}
+        style={styles.buzzer}
+      >
         <View style={[styles.circle, styles.rim, { backgroundColor: look.rim }]} />
         <Pressable
           onPressIn={handlePressIn}
           onPress={handlePress}
           disabled={!enabled}
+          // VoiceOver activates with a simulated touch unless the view handles the activation itself.
+          onAccessibilityTap={enabled ? undefined : ignoreActivation}
           accessibilityRole="button"
           accessibilityLabel={enabled ? "Buzz" : `Buzzer, ${caption}`}
           accessibilityState={{ disabled: !enabled }}
@@ -111,7 +153,8 @@ const styles = StyleSheet.create({
   circle: { position: "absolute", left: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2 },
   rim: { top: RIM },
   face: { alignItems: "center", justifyContent: "center" },
-  label: { fontFamily: fonts.heading, letterSpacing: 1.5 },
+  // Browsers drop mouse events on a disabled button and what is in it: let them through to the rim.
+  label: { fontFamily: fonts.heading, letterSpacing: 1.5, pointerEvents: "none" },
   caption: {
     maxWidth: 270,
     textAlign: "center",

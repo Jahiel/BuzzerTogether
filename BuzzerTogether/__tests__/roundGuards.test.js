@@ -1,10 +1,12 @@
 import { act } from "react";
+import { Platform, StyleSheet } from "react-native";
 import { createRoot } from "test-renderer";
 
 import BuzzerButton from "../components/BuzzerButton";
 import { useSession } from "../context/SessionContext";
 import GameRoomScreen from "../screens/GameRoomScreen";
 import { Roles, RoundStatus } from "../utils/protocol";
+import { colors } from "../utils/theme";
 
 jest.mock("../context/SessionContext", () => ({ useSession: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: () => {} }));
@@ -76,6 +78,112 @@ describe("BuzzerButton", () => {
   test("a screen reader activation buzzes without a touch", async () => {
     const buzz = jest.fn();
     await render(<BuzzerButton mode="open" onPress={buzz} />);
+    await send("Buzz", "onClick", activation);
+    expect(buzz).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a tap made too early", () => {
+  const WAITING = "Buzzer, Waiting for the host to open the buzzers";
+  const TOO_EARLY = "Buzzer, Too early! Wait for the buzzers.";
+  const PENALIZED = "Buzzer, Too early!";
+  const buzz = jest.fn();
+  const show = (mode) => render(<BuzzerButton mode={mode} onPress={buzz} />);
+  const pass = (ms) => act(async () => jest.advanceTimersByTime(ms));
+  const button = (label) => findByLabel(root.container, label)?.props;
+  const faceColor = (label) => StyleSheet.flatten(button(label).style).backgroundColor;
+
+  // As React Native does it: every touch asks the parents first, and a disabled Pressable refuses it.
+  async function touchDown(label) {
+    const { parent } = findByLabel(root.container, label);
+    await act(async () => {
+      expect(parent.props.onStartShouldSetResponderCapture(touch)).toBe(false);
+    });
+    if (button(label)?.onStartShouldSetResponder()) await pressDown(label);
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    buzz.mockClear();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test("shows the penalty while waiting, then the usual caption", async () => {
+    await show("waiting");
+    await touchDown(WAITING);
+    expect(button(TOO_EARLY).accessibilityState.disabled).toBe(true);
+    await pass(749);
+    expect(button(TOO_EARLY)).toBeDefined();
+    await pass(1);
+    expect(button(WAITING).accessibilityState.disabled).toBe(true);
+  });
+
+  test("blocks the open buzzer until 750 ms after the last early touch", async () => {
+    await show("waiting");
+    await touchDown(WAITING);
+    await pass(500);
+    await touchDown(TOO_EARLY);
+    await show("open");
+    await pass(700);
+    expect(button(PENALIZED).accessibilityState.disabled).toBe(true);
+    expect(faceColor(PENALIZED)).toBe(colors.idle);
+    await touchDown(PENALIZED); // does not extend the penalty
+    expect(buzz).not.toHaveBeenCalled();
+    await pass(50);
+    expect(faceColor("Buzz")).toBe(colors.buzzer);
+    await touchDown("Buzz");
+    expect(buzz).toHaveBeenCalledTimes(1);
+  });
+
+  test("no penalty is left when the buzzers open late enough", async () => {
+    await show("waiting");
+    await touchDown(WAITING);
+    await pass(750);
+    await show("open");
+    await touchDown("Buzz");
+    expect(buzz).toHaveBeenCalledTimes(1);
+  });
+
+  test("a finger held since before the opening does not buzz, a new press does", async () => {
+    await show("waiting");
+    await touchDown(WAITING);
+    await show("open");
+    await pass(750);
+    await release("Buzz");
+    expect(buzz).not.toHaveBeenCalled();
+    await touchDown("Buzz");
+    expect(buzz).toHaveBeenCalledTimes(1);
+  });
+
+  test("on the web, the click that ends a held touch does not buzz", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "web");
+    await show("waiting");
+    await touchDown(WAITING);
+    await show("open");
+    await pass(750);
+    await send("Buzz", "onClick", activation);
+    platform.restore();
+    expect(buzz).not.toHaveBeenCalled();
+  });
+
+  test("on the web, a screen reader activation buzzes after an early tap that has ended", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "web");
+    await show("waiting");
+    await touchDown(WAITING);
+    await act(async () => findByLabel(root.container, TOO_EARLY).parent.props.onPointerUp());
+    await pass(750);
+    await show("open");
+    await send("Buzz", "onClick", activation);
+    platform.restore();
+    expect(buzz).toHaveBeenCalledTimes(1);
+  });
+
+  test("a screen reader activation while waiting is ignored without a penalty", async () => {
+    await show("waiting");
+    await send(WAITING, "onClick", activation); // TalkBack
+    await act(async () => button(WAITING).onAccessibilityTap()); // VoiceOver
+    await show("open");
+    expect(button("Buzz").onAccessibilityTap).toBeUndefined();
     await send("Buzz", "onClick", activation);
     expect(buzz).toHaveBeenCalledTimes(1);
   });

@@ -1,4 +1,4 @@
-import { getBuzzerMode } from "../utils/buzzerMode";
+import { getBuzzerMode, getPenaltyLeft } from "../utils/buzzerMode";
 import { RoundStatus } from "../utils/protocol";
 
 const ME = "me";
@@ -34,4 +34,11 @@ describe("getBuzzerMode", () => {
       modeFor({ status: RoundStatus.BUZZED, buzzedPlayerId: OTHER, lockedOutPlayerIds: [ME] }),
     ).toBe("lockedOut");
   });
+});
+
+test("getPenaltyLeft counts 750 ms down from the early touch, never below zero", () => {
+  expect(getPenaltyLeft(10_000, 10_000)).toBe(750);
+  expect(getPenaltyLeft(10_000, 10_749)).toBe(1);
+  expect(getPenaltyLeft(10_000, 10_750)).toBe(0);
+  expect(getPenaltyLeft(10_000, 60_000)).toBe(0);
 });
