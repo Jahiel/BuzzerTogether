@@ -1,10 +1,23 @@
 # BuzzerTogether
 
-A React Native mobile app that lets people connect and play real-time buzzer games together.
+[![CI](https://github.com/Jahiel/BuzzerTogether/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jahiel/BuzzerTogether/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/package-json/v/Jahiel/BuzzerTogether?filename=BuzzerTogether%2Fpackage.json&label=version)](#versioning)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+![Expo SDK 58](https://img.shields.io/badge/Expo_SDK-58-000020.svg)
+![Platforms: Android and iOS](https://img.shields.io/badge/platforms-Android_%7C_iOS-lightgrey.svg)
+
+A React Native mobile app that turns the phones in the room into game-show buzzers. One person hosts and reads the questions, everyone else races to buzz first. Free, no account, and it runs on your own computer.
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="30%" alt="Home screen: nickname, create a session, join with a code">
+  <img src="docs/screenshots/player-buzz.png" width="30%" alt="Player screen: the big red BUZZ! button, the score and the scoreboard">
+  <img src="docs/screenshots/host-judge.png" width="30%" alt="Host screen: Alex buzzed first, with the Correct and Wrong buttons">
+</p>
 
 ## Table of contents
 
 - [Overview](#overview)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
@@ -13,8 +26,10 @@ A React Native mobile app that lets people connect and play real-time buzzer gam
 - [Usage](#usage)
 - [Scripts](#scripts)
 - [Project structure](#project-structure)
+- [Known limits](#known-limits)
 - [Troubleshooting](#troubleshooting)
 - [Deploying the server](#deploying-the-server)
+- [Versioning](#versioning)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -22,11 +37,22 @@ A React Native mobile app that lets people connect and play real-time buzzer gam
 
 **BuzzerTogether** is a mobile app for taking part in interactive, real-time game sessions. Ideal for quizzes with friends, trivia games or just having fun together, BuzzerTogether turns your smartphone into a connected buzzer.
 
+## Screenshots
+
+| The host gets a code to share | The first player to buzz answers | Everyone sees the final scores |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/host-ready.png" width="240" alt="Host screen: session code, Open buzzers button and scoreboard"> | <img src="docs/screenshots/player-first.png" width="240" alt="Player screen after buzzing first: a yellow YOU! button"> | <img src="docs/screenshots/game-over.png" width="240" alt="Game over screen: the winner and the final scores"> |
+
+Captured from a real game in the browser preview; fonts and spacing differ slightly on a phone.
+
 ## Features
 
 - **Quick connection**: create or join a game session instantly. No account, just a nickname.
 - **Real-time buzzer**: press the buzzer to answer questions live.
 - **Rankings**: see the scores of all participants in real time.
+- **Fair by design**: the server decides who was first, so two phones can never both be first.
+- **Survives real life**: a phone that sleeps, loses the Wi-Fi or restarts the app gets its seat and score back.
+- **Private**: you run the server, games live in its memory only, and the phone stores just your nickname and your seat in the current game.
 - **Cross-platform**: works on Android and iOS.
 
 ## How it works
@@ -35,6 +61,35 @@ A React Native mobile app that lets people connect and play real-time buzzer gam
 - The host creates a session and gets a 4-character code; players join with that code and a nickname. The host is the quiz master: they read the questions out loud and judge the answers, but do not buzz.
 - The server is the only source of truth. It decides who buzzed first (the first buzz to reach it wins), keeps the scores and sends the room's state to every phone after each change.
 - Sessions live in the server's memory: restarting the server ends every session.
+
+One round, from question to point:
+
+```mermaid
+sequenceDiagram
+    participant H as Host phone
+    participant S as Server
+    participant P as Player phones
+    H->>S: Open buzzers
+    S-->>P: Buzzers are open
+    P->>S: Buzz (first to arrive wins)
+    S-->>H: Alex buzzed first
+    S-->>P: Alex buzzed first
+    alt Correct
+        H->>S: Correct
+        S-->>P: Alex +1, round closed
+    else Wrong
+        H->>S: Wrong
+        S-->>P: Alex sits out, buzzers reopen
+    end
+```
+
+| Part | Built with |
+| --- | --- |
+| App | Expo SDK 58, React Native 0.88, React 19, socket.io-client |
+| Server | Node.js, Socket.IO 4 |
+| Tests | Jest (app), Node's built-in test runner (server) |
+
+The game holds up to 50 players per session. The host is not counted.
 
 ## Requirements
 
@@ -136,9 +191,17 @@ buzzertogether/
   server/            Node.js + Socket.IO server
     src/             index.js (entry point), server.js (HTTP and Socket.IO), sessions.js (game rules), protocol.js
     test/
+  docs/screenshots/  images in this README
 ```
 
 There are no `android/` or `ios/` folders: the app uses Expo's Continuous Native Generation (`npx expo prebuild` creates them), and they are git-ignored.
+
+## Known limits
+
+- The first buzz to reach the server wins: a phone with a slow connection is at a disadvantage, so keep everyone on the same network.
+- The host cannot remove a player, and there is no undo after "Correct +1" or "Wrong".
+- A player who leaves while offline keeps their nickname reserved until the session ends.
+- A player who is offline when the host ends the game does not see the final scores.
 
 ## Troubleshooting
 
@@ -174,6 +237,10 @@ The defaults suit a game on a local network. For a server reachable from the int
 - Sessions live in memory: a restart ends every session. Run a single instance; instances do not share sessions.
 - Before store builds, replace `com.example.buzzertogether` with your own `android.package` and `ios.bundleIdentifier` in `BuzzerTogether/app.json`, and replace `logo.png`, `icon.png`, `adaptive-icon.png` and `favicon.png` in `BuzzerTogether/assets/` (see [License](#license)).
 
+## Versioning
+
+Versions follow [Semantic Versioning](https://semver.org/). The app and the server are released together with the same number, set in `BuzzerTogether/app.json`, `BuzzerTogether/package.json` and `server/package.json`. Run the app and the server from the same version.
+
 ## Contributing
 
 Contributions are welcome. Report security problems privately: see [SECURITY.md](SECURITY.md). To contribute:
@@ -189,6 +256,8 @@ Contributions are welcome. Report security problems privately: see [SECURITY.md]
 
 ## License
 
-- Code: MIT, see [LICENSE](LICENSE).
+Copyright (C) 2023-2026 BuzzerTogether contributors
+
+- Code: GNU General Public License, version 3 only (`GPL-3.0-only`), see [LICENSE](LICENSE). You may use, change and share it; if you distribute the app or a modified version, you must provide its source code under the same license. It comes with no warranty.
 - Inter font: SIL Open Font License 1.1, see [BuzzerTogether/assets/fonts/OFL.txt](BuzzerTogether/assets/fonts/OFL.txt).
-- The BuzzerTogether logo (`BuzzerTogether/assets/logo.png`) and the app icons made from it (`icon.png`, `adaptive-icon.png` and `favicon.png` in `BuzzerTogether/assets/`) are not covered by the MIT license: replace them in forks and in builds you distribute.
+- The BuzzerTogether logo (`BuzzerTogether/assets/logo.png`) and the app icons made from it (`icon.png`, `adaptive-icon.png` and `favicon.png` in `BuzzerTogether/assets/`) are not covered by the GPL: replace them in forks and in builds you distribute.

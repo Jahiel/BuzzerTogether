@@ -2,6 +2,7 @@
   "name": "buzzertogether",
   "version": "1.0.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "main": "index.js",
   "engines": {
     "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
