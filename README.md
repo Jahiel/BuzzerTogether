@@ -151,7 +151,7 @@ Scan the QR code with Expo Go (Android) or the Camera app (iOS). In development 
 1. **Create a session**: launch the app, enter your nickname (1 to 20 visible characters; emoji are fine, but one can count as several) and tap "Create a session". You are the host: give the 4-character code on your screen to the players.
 2. **Join a session**: enter your nickname and the session code the host gave you, then tap "Join".
 3. **Buzz**: the host reads a question out loud and taps "Open buzzers". Press the big "BUZZ!" button to answer before the other players. Do not tap too early: a tap made before the buzzers open blocks your buzzer for 0.75 seconds.
-4. **Judge**: the host taps "Correct +1" (one point, the question ends) or "Wrong" (that player sits out the rest of the question and the buzzers reopen for the others). "Close buzzers" ends the question with no points, for example when nobody knows the answer.
+4. **Judge**: the host taps "Correct +1" (one point, the question ends) or "Wrong" (that player sits out the rest of the question and the buzzers reopen for the others). "Close buzzers" ends the question with no points, for example when nobody knows the answer. To correct a score at any time, tap the player in the scoreboard, then "-1 point" or "+1 point"; tap the player again to close the buttons.
 5. **End the session**: the host taps "End session" and every connected phone shows the final scoreboard. If the host's phone is offline at that moment, players see the final scores when the 10-minute grace period runs out.
 
 A phone that goes to sleep, drops off the Wi-Fi or restarts the app appears offline to the others within about 20 seconds, and gets its seat and score back when it reconnects. Reopened mid-game, the app shows "Rejoining session `<code>`..." and a "Leave game" button until its seat is back. If the host stays offline for more than 10 minutes, the session ends.
@@ -200,7 +200,8 @@ There are no `android/` or `ios/` folders: the app uses Expo's Continuous Native
 ## Known limits
 
 - The first buzz to reach the server wins: a phone with a slow connection is at a disadvantage, so keep everyone on the same network.
-- The host cannot remove a player, and there is no undo after "Correct +1" or "Wrong".
+- The host cannot remove a player.
+- There is no undo after "Correct +1" or "Wrong": the host can correct the score, but a player who sits out waits for the next question.
 - A player who leaves while offline keeps their nickname reserved until the session ends.
 - A player who is offline when the host ends the game does not see the final scores.
 

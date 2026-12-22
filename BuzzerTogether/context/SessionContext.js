@@ -374,6 +374,7 @@ export function SessionProvider({ children }) {
     closeRound: () => sendAction(ClientEvents.CLOSE_ROUND, {}),
     judge: (correct) =>
       sendAction(ClientEvents.JUDGE_ROUND, { playerId: room.session?.round.buzzedPlayerId, correct }),
+    adjustScore: (playerId, delta) => sendAction(ClientEvents.ADJUST_SCORE, { playerId, delta }),
     buzz: () => sendAction(ClientEvents.BUZZ, {}),
     dismissGameOver: () => dispatch({ type: "gameOverDismissed" }),
     clearNotice: () => dispatch({ type: "noticeCleared" }),

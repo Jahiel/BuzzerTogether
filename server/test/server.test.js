@@ -122,6 +122,18 @@ test("a host and two players play a full round", async () => {
   }
 });
 
+test("the host corrects a score and everyone gets it", async () => {
+  await start();
+  const { host, alice, bob, bobSeat } = await startGame();
+  const correction = { playerId: bobSeat.playerId, delta: 1 };
+  const corrected = [host, alice, bob].map((socket) =>
+    waitFor(socket, ServerEvents.SESSION_STATE, ({ players }) => players[0].name === "Bob" && players[0].score === 1),
+  );
+  assert.deepEqual(await send(host, ClientEvents.ADJUST_SCORE, correction), { ok: true });
+  await Promise.all(corrected);
+  assert.deepEqual(await send(bob, ClientEvents.ADJUST_SCORE, correction), { ok: false, error: ErrorCodes.NOT_HOST });
+});
+
 test("a double buzz: only the first to reach the server wins", async () => {
   await start();
   const { host, alice, bob, aliceSeat, bobSeat } = await startGame();

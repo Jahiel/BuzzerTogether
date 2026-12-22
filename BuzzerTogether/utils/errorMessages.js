@@ -21,6 +21,7 @@ const errorMessages = new Map([
   [ErrorCodes.NOT_IN_SESSION, "You are no longer in this session."],
   [ErrorCodes.NOT_HOST, "Only the host can do that."],
   [ErrorCodes.NOT_PLAYER, "Only players can buzz."],
+  [ErrorCodes.PLAYER_NOT_FOUND, "This player is no longer in the session."],
   [ErrorCodes.INVALID_STATE, "The round has already moved on."],
   [ErrorCodes.ROUND_NOT_OPEN, "The buzzers are closed."],
   [ErrorCodes.LOCKED_OUT, "You already answered this question."],
