@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act } from "react";
+import { AppState } from "react-native";
 import { io } from "socket.io-client";
 import { createRoot } from "test-renderer";
 
@@ -68,6 +69,8 @@ const start = () =>
       </SessionProvider>,
     ),
   );
+const appStates = (...states) =>
+  act(async () => states.forEach((state) => AppState.addEventListener.mock.lastCall[1](state)));
 const lastSent = () => socket.sent.at(-1);
 const handshake = () => {
   const send = jest.fn();
@@ -93,6 +96,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   socket = createFakeSocket();
   io.mockReset().mockReturnValue(socket);
+  jest.spyOn(AppState, "addEventListener").mockClear().mockReturnValue({ remove: jest.fn() });
   root = createRoot();
 });
 afterEach(() => act(async () => root.unmount()));
@@ -180,6 +184,48 @@ describe("actions", () => {
     await act(async () => lastSent().resolve({ ok: true }));
     expect(current().session).toBeNull();
     expect(await AsyncStorage.getItem(SEAT_KEY)).toBeNull();
+  });
+});
+
+describe("returning to the foreground", () => {
+  test("replaces the connection at once and resumes the seat", async () => {
+    await start();
+    await join("t1");
+    socket.connect.mockClear();
+    await appStates("background", "inactive", "active");
+    expect(socket.disconnect).toHaveBeenCalledTimes(1);
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+    expect(socket.active).toBe(true); // connected after the disconnect, not before
+    expect(current()).toMatchObject({ ready: false, session: view });
+    expect(handshake()).toMatchObject({ code: "AB2C", token: "t1" });
+
+    await appStates("inactive", "active"); // the earlier background is spent
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the connection when the app was only inactive", async () => {
+    await start();
+    await join("t1");
+    await appStates("inactive", "active");
+    expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(current().ready).toBe(true);
+  });
+
+  test("leaves a join in flight alone", async () => {
+    await start();
+    await act(async () => {
+      current().joinSession("AB2C", "Ann");
+    });
+    await appStates("background", "active");
+    expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+  });
+
+  test("is no longer watched once the provider is gone", async () => {
+    await start();
+    const { remove } = AppState.addEventListener.mock.results.at(-1).value;
+    await act(async () => root.render(<></>));
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 });
 
