@@ -81,6 +81,12 @@ export function createServer({ port, hostGracePeriodMs } = {}) {
     console.log(`Session ended: ${reason} (${store.size} active)`);
   }
 
+  // Ends the session for one socket only.
+  function endSeat(socketId, code, reason) {
+    io.to(socketId).emit(ServerEvents.SESSION_ENDED, { reason });
+    io.in(socketId).socketsLeave(code);
+  }
+
   // The others get the new state; the caller gets the same view in its ack or session:resumed.
   function enter(socket, joinAck) {
     const { code } = joinAck.session;
@@ -100,8 +106,7 @@ export function createServer({ port, hostGracePeriodMs } = {}) {
     }
     const { joinAck, replacedSocketId } = resumed;
     if (replacedSocketId !== null) {
-      io.to(replacedSocketId).emit(ServerEvents.SESSION_ENDED, { reason: SessionEndReasons.REPLACED });
-      io.in(replacedSocketId).socketsLeave(joinAck.session.code);
+      endSeat(replacedSocketId, joinAck.session.code, SessionEndReasons.REPLACED);
     }
     socket.emit(ServerEvents.SESSION_RESUMED, enter(socket, joinAck));
   }
@@ -144,6 +149,11 @@ export function createServer({ port, hostGracePeriodMs } = {}) {
     on(ClientEvents.CLOSE_ROUND, () => broadcast(store.close(socket.id)));
     on(ClientEvents.JUDGE_ROUND, (payload) => broadcast(store.judge(socket.id, payload)));
     on(ClientEvents.ADJUST_SCORE, (payload) => broadcast(store.adjustScore(socket.id, payload)));
+    on(ClientEvents.REMOVE_PLAYER, (payload) => {
+      const { code, removedSocketId } = store.remove(socket.id, payload);
+      if (removedSocketId !== null) endSeat(removedSocketId, code, SessionEndReasons.REMOVED);
+      broadcast(code);
+    });
     on(ClientEvents.BUZZ, () => broadcast(store.buzz(socket.id)));
 
     socket.on("disconnect", () =>

@@ -35,6 +35,11 @@ const LEAVE_CONFIRM = {
   message: "Leave the game? Your score will be lost.",
   confirmLabel: "Leave",
 };
+const removeConfirm = (name) => ({
+  title: "Remove player",
+  message: `Remove ${name} from the game? Their score will be lost.`,
+  confirmLabel: "Remove",
+});
 const ROOM_PADDING_TOP = 16;
 const ROOM_PADDING_BOTTOM = 28;
 const ROOM_GAP = 16;
@@ -55,8 +60,17 @@ function useChangeGuard(key) {
 }
 
 export default function GameRoomScreen() {
-  const { role, playerId, session, ready, gameOver, leaveSession, adjustScore, dismissGameOver } =
-    useSession();
+  const {
+    role,
+    playerId,
+    session,
+    ready,
+    gameOver,
+    leaveSession,
+    adjustScore,
+    removePlayer,
+    dismissGameOver,
+  } = useSession();
   const [leaving, setLeaving] = useState(false);
   const isHost = role === Roles.HOST;
   // Kept here because RoomLayout remounts the scoreboard when it changes the way it scrolls.
@@ -66,12 +80,19 @@ export default function GameRoomScreen() {
   const guardOrder = useChangeGuard(shownOrder.join());
   // Closing another player's buttons moves the tapped row up: a double tap must not hit its own buttons.
   const guardSelection = useChangeGuard(selectedId);
-  const correction = isHost && {
+  const playerActions = isHost && {
     selectedId,
     onSelect: guardOrder((id) => setSelectedId(id === selectedId ? null : id)),
     onAdjust: guardSelection(adjustScore),
-    adjustDisabled: !ready,
+    onRemove: guardSelection(requestRemove),
+    actionsDisabled: !ready,
   };
+
+  async function requestRemove({ id, name }) {
+    if (!(await confirm(removeConfirm(name)))) return;
+    const { ok } = await removePlayer(id);
+    if (ok) AccessibilityInfo.announceForAccessibility(`${name} was removed.`);
+  }
 
   async function requestLeave() {
     if (leaving || !(await confirm(isHost ? END_CONFIRM : LEAVE_CONFIRM))) return;
@@ -130,7 +151,7 @@ export default function GameRoomScreen() {
     <PlayerView session={session} leaving={leaving} onLeave={requestLeave} />
   );
   const scoreboard = (
-    <Scoreboard players={session.players} round={session.round} meId={playerId} {...correction} />
+    <Scoreboard players={session.players} round={session.round} meId={playerId} {...playerActions} />
   );
   return (
     <SafeAreaView style={styles.safe}>

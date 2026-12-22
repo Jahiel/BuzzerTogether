@@ -68,6 +68,7 @@ describe("roomReducer", () => {
 
   test.each([
     [SessionEndReasons.REPLACED, "This seat is now used on another screen."],
+    [SessionEndReasons.REMOVED, "The host removed you from the game."],
     [SessionEndReasons.NOT_FOUND, "Your last session is no longer available."],
   ])("%s goes back home with a notice", (reason, notice) => {
     expect(reduce(playing, { type: "ended", reason })).toEqual({ ...outside, notice });

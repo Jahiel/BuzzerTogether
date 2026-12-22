@@ -5,7 +5,7 @@ import { io } from "socket.io-client";
 import { createRoot } from "test-renderer";
 
 import { SessionProvider, useSession } from "../context/SessionContext";
-import { ClientErrorCodes, messageForError } from "../utils/errorMessages";
+import { ClientErrorCodes, messageForEndReason, messageForError } from "../utils/errorMessages";
 import {
   ClientEvents,
   ErrorCodes,
@@ -13,6 +13,7 @@ import {
   Roles,
   RoundStatus,
   ServerEvents,
+  SessionEndReasons,
 } from "../utils/protocol";
 
 jest.mock("socket.io-client", () => ({ io: jest.fn() }));
@@ -266,6 +267,23 @@ describe("actions", () => {
     await act(async () => lastSent().resolve({ ok: true }));
     expect(current().session).toBeNull();
     expect(await AsyncStorage.getItem(SEAT_KEY)).toBeNull();
+  });
+
+  test("a player removed while confirming to leave still reads that the host removed them", async () => {
+    await start();
+    await join("t1");
+    const { leaveSession } = current(); // the open dialog holds this one
+    const count = socket.sent.length;
+    await act(async () => socket.receive(ServerEvents.SESSION_ENDED, { reason: SessionEndReasons.REMOVED }));
+    await act(async () => {
+      leaveSession();
+    });
+    // What the server answers to a leave without a seat.
+    await act(async () => socket.sent[count]?.resolve({ ok: false, error: ErrorCodes.NOT_IN_SESSION }));
+    expect(current()).toMatchObject({
+      session: null,
+      notice: messageForEndReason(SessionEndReasons.REMOVED),
+    });
   });
 });
 

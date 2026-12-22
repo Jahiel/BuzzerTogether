@@ -1,25 +1,32 @@
 import { act } from "react";
+import { AccessibilityInfo } from "react-native";
 import { createRoot } from "test-renderer";
 
 import { useSession } from "../context/SessionContext";
 import GameRoomScreen from "../screens/GameRoomScreen";
+import { confirm } from "../utils/confirm";
 import { Roles, RoundStatus, SessionEndReasons } from "../utils/protocol";
 
 jest.mock("../context/SessionContext", () => ({ useSession: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: () => {} }));
+jest.mock("../utils/confirm", () => ({ confirm: jest.fn() }));
 jest.mock("../utils/feedback", () => ({ useHostFeedback: () => {}, usePlayerFeedback: () => {} }));
 
 const REMOVE = "Remove 1 point from Bob";
 const ADD = "Add 1 point to Bob";
+const REMOVE_PLAYER = "Remove Bob from the game";
 const touchTarget = { measure: () => {} };
 const activation = { currentTarget: touchTarget, target: touchTarget, nativeEvent: {} };
 const adjustScore = jest.fn();
+const removePlayer = jest.fn();
 
 let root;
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   jest.useFakeTimers();
   adjustScore.mockClear();
+  removePlayer.mockReset().mockResolvedValue({ ok: true });
+  confirm.mockReset().mockResolvedValue(true);
   root = createRoot();
 });
 afterEach(async () => {
@@ -29,15 +36,15 @@ afterEach(async () => {
 
 const wait = (ms) => act(async () => jest.advanceTimersByTime(ms));
 
-function show({ ann = 1, bob = 1, ...value } = {}) {
+function show({ ann = 1, bob = 1, bobConnected = true, ...value } = {}) {
   const round = { status: RoundStatus.CLOSED, buzzedPlayerId: null, lockedOutPlayerIds: [] };
   const players = [
     { id: "p1", name: "Ann", score: ann, connected: true },
-    { id: "p2", name: "Bob", score: bob, connected: true },
+    { id: "p2", name: "Bob", score: bob, connected: bobConnected },
   ].sort((a, b) => b.score - a.score);
   const session = { code: "AB2C", hostName: "Host", hostConnected: true, round, players };
-  const host = { ready: true, role: Roles.HOST, playerId: null, session, adjustScore };
-  useSession.mockReturnValue({ ...host, ...value });
+  const host = { ready: true, role: Roles.HOST, playerId: null, session };
+  useSession.mockReturnValue({ ...host, adjustScore, removePlayer, ...value });
   return act(async () => root.render(<GameRoomScreen />));
 }
 
@@ -116,7 +123,28 @@ test("the rows are guarded in the order shown, which can differ from the server'
   expect(find("Add 1 point to Ann")).toBeNull();
 });
 
-test("no point can be removed at 0, and nothing corrected while reconnecting", async () => {
+test("a player, even offline, is removed only once the host confirms their name", async () => {
+  const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  await show({ bobConnected: false });
+  await wait(400);
+  await press("1. Bob, 1 point, offline");
+  await press(REMOVE_PLAYER);
+  expect(confirm).not.toHaveBeenCalled(); // a double tap on the row
+  await wait(400);
+  confirm.mockResolvedValueOnce(false);
+  await press(REMOVE_PLAYER);
+  expect(confirm.mock.lastCall[0].message).toContain("Remove Bob");
+  expect(removePlayer).not.toHaveBeenCalled();
+  removePlayer.mockResolvedValueOnce({ ok: false });
+  await press(REMOVE_PLAYER);
+  expect(removePlayer).toHaveBeenCalledWith("p2");
+  expect(announce).not.toHaveBeenCalledWith("Bob was removed.");
+  await press(REMOVE_PLAYER);
+  expect(announce).toHaveBeenCalledWith("Bob was removed.");
+  announce.mockRestore();
+});
+
+test("no point can be removed at 0, and no action works while reconnecting", async () => {
   await show({ bob: 0 });
   await wait(400);
   await press("2. Bob, 0 points");
@@ -125,6 +153,7 @@ test("no point can be removed at 0, and nothing corrected while reconnecting", a
   await show({ bob: 1, ready: false });
   expect(find(REMOVE).props.accessibilityState.disabled).toBe(true);
   expect(find(ADD).props.accessibilityState.disabled).toBe(true);
+  expect(find(REMOVE_PLAYER).props.accessibilityState.disabled).toBe(true);
 });
 
 test("the rows of a player's phone and of the final scores are not buttons", async () => {
