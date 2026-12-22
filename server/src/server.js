@@ -143,6 +143,7 @@ export function createServer({ port, hostGracePeriodMs } = {}) {
     on(ClientEvents.OPEN_ROUND, () => broadcast(store.open(socket.id)));
     on(ClientEvents.CLOSE_ROUND, () => broadcast(store.close(socket.id)));
     on(ClientEvents.JUDGE_ROUND, (payload) => broadcast(store.judge(socket.id, payload)));
+    on(ClientEvents.ADJUST_SCORE, (payload) => broadcast(store.adjustScore(socket.id, payload)));
     on(ClientEvents.BUZZ, () => broadcast(store.buzz(socket.id)));
 
     socket.on("disconnect", () =>

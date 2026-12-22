@@ -201,6 +201,39 @@ describe("rounds", () => {
   });
 });
 
+describe("score corrections", () => {
+  test("add or remove one point in any round state, never go below 0 and leave the round alone", () => {
+    const { store, code, alice } = setup();
+    const adjust = (delta) => {
+      const { round } = store.view(code);
+      assert.equal(store.adjustScore("host-socket", { playerId: alice.playerId, delta }), code);
+      assert.deepEqual(store.view(code).round, round);
+      return store.view(code).players.find(({ id }) => id === alice.playerId).score;
+    };
+    assert.equal(adjust(-1), 0);
+    assert.equal(adjust(1), 1);
+    store.open("host-socket");
+    assert.equal(adjust(1), 2);
+    store.buzz("alice-socket");
+    assert.equal(adjust(-1), 1);
+    store.disconnect("alice-socket");
+    assert.equal(adjust(-1), 0);
+  });
+
+  test("need the host, a player of this session and a delta of exactly 1 or -1", () => {
+    const { store, alice } = setup();
+    const { playerId } = alice;
+    for (const delta of [0, 2, -2, 0.5, NaN, "1", true, null, undefined]) {
+      throwsCode(() => store.adjustScore("host-socket", { playerId, delta }), ErrorCodes.INVALID_PAYLOAD);
+    }
+    throwsCode(() => store.adjustScore("host-socket", { playerId: 1, delta: 1 }), ErrorCodes.INVALID_PAYLOAD);
+    throwsCode(() => store.adjustScore("alice-socket", { playerId, delta: 1 }), ErrorCodes.NOT_HOST);
+    throwsCode(() => store.adjustScore("stranger", { playerId, delta: 1 }), ErrorCodes.NOT_IN_SESSION);
+    store.create("other-host-socket", { name: "Other host" });
+    throwsCode(() => store.adjustScore("other-host-socket", { playerId, delta: 1 }), ErrorCodes.PLAYER_NOT_FOUND);
+  });
+});
+
 describe("leave", () => {
   test("a player leaving loses the seat, is pruned from lockouts and reopens a round they buzzed", () => {
     const { store, code, alice } = setup();

@@ -22,7 +22,7 @@ import { confirm } from "../utils/confirm";
 import { messageForEndReason } from "../utils/errorMessages";
 import { useHostFeedback, usePlayerFeedback } from "../utils/feedback";
 import { Roles, RoundStatus, SessionEndReasons } from "../utils/protocol";
-import { describeWinner } from "../utils/ranking";
+import { describeWinner, rankPlayers } from "../utils/ranking";
 import { colors, fonts } from "../utils/theme";
 
 const END_CONFIRM = {
@@ -40,13 +40,38 @@ const ROOM_PADDING_BOTTOM = 28;
 const ROOM_GAP = 16;
 // Room for the scoreboard title and its first row. With less, the whole screen scrolls instead.
 const MIN_BOARD_HEIGHT = 100;
-// The next round state draws another button where the last one was: a double tap must not hit it.
-const ROUND_CHANGE_GUARD_MS = 400;
+// A new state can draw another button where the last one was: a double tap must not hit it.
+const CHANGE_GUARD_MS = 400;
+
+// Wraps an action so it is ignored right after the key changed.
+function useChangeGuard(key) {
+  const changedAt = useRef(0);
+  useEffect(() => {
+    changedAt.current = Date.now();
+  }, [key]);
+  return (action) => (...args) => {
+    if (Date.now() - changedAt.current >= CHANGE_GUARD_MS) action(...args);
+  };
+}
 
 export default function GameRoomScreen() {
-  const { role, playerId, session, gameOver, leaveSession, dismissGameOver } = useSession();
+  const { role, playerId, session, ready, gameOver, leaveSession, adjustScore, dismissGameOver } =
+    useSession();
   const [leaving, setLeaving] = useState(false);
   const isHost = role === Roles.HOST;
+  // Kept here because RoomLayout remounts the scoreboard when it changes the way it scrolls.
+  const [selectedId, setSelectedId] = useState(null);
+  // A corrected score can move the rows: repeated taps on "+1 point" must not select another player.
+  const shownOrder = rankPlayers(session?.players ?? []).map((player) => player.id);
+  const guardOrder = useChangeGuard(shownOrder.join());
+  // Closing another player's buttons moves the tapped row up: a double tap must not hit its own buttons.
+  const guardSelection = useChangeGuard(selectedId);
+  const correction = isHost && {
+    selectedId,
+    onSelect: guardOrder((id) => setSelectedId(id === selectedId ? null : id)),
+    onAdjust: guardSelection(adjustScore),
+    adjustDisabled: !ready,
+  };
 
   async function requestLeave() {
     if (leaving || !(await confirm(isHost ? END_CONFIRM : LEAVE_CONFIRM))) return;
@@ -104,7 +129,9 @@ export default function GameRoomScreen() {
   ) : (
     <PlayerView session={session} leaving={leaving} onLeave={requestLeave} />
   );
-  const scoreboard = <Scoreboard players={session.players} round={session.round} meId={playerId} />;
+  const scoreboard = (
+    <Scoreboard players={session.players} round={session.round} meId={playerId} {...correction} />
+  );
   return (
     <SafeAreaView style={styles.safe}>
       <KeepAwake />
@@ -214,13 +241,7 @@ function RoundCard({ session }) {
         : `${buzzedName ?? "Someone"} buzzed first!`;
   useAnnounce(title);
 
-  const changedAt = useRef(0);
-  useEffect(() => {
-    changedAt.current = Date.now();
-  }, [round.status, round.buzzedPlayerId]);
-  const guard = (action) => () => {
-    if (Date.now() - changedAt.current >= ROUND_CHANGE_GUARD_MS) action();
-  };
+  const guard = useChangeGuard(`${round.status} ${round.buzzedPlayerId}`);
 
   if (round.status === RoundStatus.CLOSED) {
     return (

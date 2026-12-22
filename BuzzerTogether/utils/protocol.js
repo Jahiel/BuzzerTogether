@@ -13,6 +13,7 @@ export const ClientEvents = Object.freeze({
   OPEN_ROUND: "round:open", // {} host only -> Ack
   CLOSE_ROUND: "round:close", // {} host only -> Ack
   JUDGE_ROUND: "round:judge", // { playerId, correct } host only -> Ack
+  ADJUST_SCORE: "score:adjust", // { playerId, delta } host only, in any round state; delta is 1 or -1 -> Ack
   BUZZ: "round:buzz", // {} player only -> Ack
 });
 
@@ -46,6 +47,7 @@ export const ErrorCodes = Object.freeze({
   NOT_IN_SESSION: "NOT_IN_SESSION",
   NOT_HOST: "NOT_HOST",
   NOT_PLAYER: "NOT_PLAYER",
+  PLAYER_NOT_FOUND: "PLAYER_NOT_FOUND",
   INVALID_STATE: "INVALID_STATE",
   ROUND_NOT_OPEN: "ROUND_NOT_OPEN",
   LOCKED_OUT: "LOCKED_OUT",

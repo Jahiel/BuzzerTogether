@@ -186,6 +186,17 @@ export class SessionStore {
     return session.code;
   }
 
+  adjustScore(socketId, { playerId, delta }) {
+    if (typeof playerId !== "string" || (delta !== 1 && delta !== -1)) {
+      throw new SessionError(ErrorCodes.INVALID_PAYLOAD);
+    }
+    const session = this.#requireHost(socketId);
+    const player = session.players.get(playerId);
+    if (!player) throw new SessionError(ErrorCodes.PLAYER_NOT_FOUND);
+    player.score = Math.max(0, player.score + delta);
+    return session.code;
+  }
+
   buzz(socketId) {
     const { session, seat } = this.#requireBinding(socketId);
     if (seat === session.host) throw new SessionError(ErrorCodes.NOT_PLAYER);

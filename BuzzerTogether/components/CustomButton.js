@@ -14,6 +14,7 @@ const labelColors = {
 
 export default function CustomButton({
   label,
+  accessibilityLabel = label,
   onPress,
   variant = "primary",
   compact = false,
@@ -29,7 +30,7 @@ export default function CustomButton({
       onPress={onPress}
       disabled={inactive}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: inactive, busy: loading }}
       style={({ pressed }) => [
         styles.base,
