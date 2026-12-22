@@ -300,7 +300,9 @@ export function SessionProvider({ children }) {
   async function sendAction(event, payload) {
     const socket = socketRef.current;
     if (!room.ready || !socket?.connected) return OFFLINE;
-    const token = seatRef.current?.token; // the seat this action is for
+    // The seat ended while a confirm dialog was open: the notice its end chose must stay.
+    if (!seatRef.current) return OFFLINE;
+    const { token } = seatRef.current; // the seat this action is for
     let ack;
     try {
       ack = await socket.timeout(ACK_TIMEOUT_MS).emitWithAck(event, payload);
@@ -334,7 +336,7 @@ export function SessionProvider({ children }) {
 
   // shortcut: a leave while not ready only acts locally. After a host's, the players get the EXPIRED final
   // scores once the server's grace period ends; after a player's, the offline seat keeps the nickname until
-  // the session ends. Upgrade to a leave flag in the handshake auth, handled by the server, if players hit this.
+  // the host removes it or the session ends. Upgrade to a leave flag in the handshake auth, handled by the server, if players hit this.
   async function leaveSession() {
     await sendAction(ClientEvents.LEAVE_SESSION, {}); // best effort: we leave locally either way
     if (room.role === Roles.HOST) {
@@ -375,6 +377,7 @@ export function SessionProvider({ children }) {
     judge: (correct) =>
       sendAction(ClientEvents.JUDGE_ROUND, { playerId: room.session?.round.buzzedPlayerId, correct }),
     adjustScore: (playerId, delta) => sendAction(ClientEvents.ADJUST_SCORE, { playerId, delta }),
+    removePlayer: (playerId) => sendAction(ClientEvents.REMOVE_PLAYER, { playerId }),
     buzz: () => sendAction(ClientEvents.BUZZ, {}),
     dismissGameOver: () => dispatch({ type: "gameOverDismissed" }),
     clearNotice: () => dispatch({ type: "noticeCleared" }),

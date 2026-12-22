@@ -44,6 +44,7 @@ const endReasonMessages = new Map([
   [SessionEndReasons.HOST_ENDED, "The host ended the session."],
   [SessionEndReasons.EXPIRED, "The session ended: the host was away for too long."],
   [SessionEndReasons.REPLACED, "This seat is now used on another screen."],
+  [SessionEndReasons.REMOVED, "The host removed you from the game."],
   [SessionEndReasons.NOT_FOUND, "Your last session is no longer available."],
 ]);
 

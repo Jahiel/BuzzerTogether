@@ -118,7 +118,8 @@ export class SessionStore {
     if (bound) {
       // A retried join gets the same answer.
       // shortcut: a join whose ack is lost with its connection leaves an orphan offline seat holding that name
-      // (the retry gets NAME_TAKEN); let a join reclaim an offline seat by name if players hit this.
+      // until the host removes it (the retry gets NAME_TAKEN); let a join reclaim an offline seat by name if
+      // players hit this.
       const sameJoin =
         bound.seat !== bound.session.host && bound.session.code === sessionCode && bound.seat.name === playerName;
       if (!sameJoin) throw new SessionError(ErrorCodes.ALREADY_IN_SESSION);
@@ -142,14 +143,7 @@ export class SessionStore {
       this.#end(session);
       return { code: session.code, ended: true };
     }
-    this.#bindings.delete(socketId);
-    session.players.delete(seat.id);
-    const { round } = session;
-    round.lockedOut.delete(seat.id);
-    if (round.buzzedPlayerId === seat.id) {
-      round.status = RoundStatus.OPEN;
-      round.buzzedPlayerId = null;
-    }
+    this.#unseat(session, seat);
     return { code: session.code, ended: false };
   }
 
@@ -197,6 +191,16 @@ export class SessionStore {
     return session.code;
   }
 
+  // Returns the session code and the removed player's socket id, null when they were offline.
+  remove(socketId, { playerId }) {
+    if (typeof playerId !== "string") throw new SessionError(ErrorCodes.INVALID_PAYLOAD);
+    const session = this.#requireHost(socketId);
+    const player = session.players.get(playerId);
+    if (!player) throw new SessionError(ErrorCodes.PLAYER_NOT_FOUND);
+    this.#unseat(session, player);
+    return { code: session.code, removedSocketId: player.socketId };
+  }
+
   buzz(socketId) {
     const { session, seat } = this.#requireBinding(socketId);
     if (seat === session.host) throw new SessionError(ErrorCodes.NOT_PLAYER);
@@ -239,6 +243,16 @@ export class SessionStore {
     seat.socketId = socketId;
     this.#bindings.set(socketId, { session, seat });
     return toJoinAck(session, seat);
+  }
+
+  #unseat({ players, round }, player) {
+    if (player.socketId !== null) this.#bindings.delete(player.socketId);
+    players.delete(player.id);
+    round.lockedOut.delete(player.id);
+    if (round.buzzedPlayerId === player.id) {
+      round.status = RoundStatus.OPEN;
+      round.buzzedPlayerId = null;
+    }
   }
 
   #requireBinding(socketId) {

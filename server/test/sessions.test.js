@@ -262,6 +262,49 @@ describe("leave", () => {
   });
 });
 
+describe("remove", () => {
+  test("cleans the round up like a leave and refuses the old seat", () => {
+    const { store, code, alice, bob } = setup();
+    store.open("host-socket");
+    store.buzz("alice-socket");
+    store.judge("host-socket", { playerId: alice.playerId, correct: false });
+    store.buzz("bob-socket");
+    const removed = store.remove("host-socket", { playerId: bob.playerId });
+    assert.deepEqual(removed, { code, removedSocketId: "bob-socket" });
+    assert.deepEqual(store.view(code).round, {
+      status: RoundStatus.OPEN,
+      buzzedPlayerId: null,
+      lockedOutPlayerIds: [alice.playerId],
+    });
+    assert.equal(store.seatOf("bob-socket"), null);
+    assert.equal(store.disconnect("bob-socket"), null);
+    assert.equal(store.resume("bob-socket-2", { code, token: bob.token }), null);
+    store.remove("host-socket", { playerId: alice.playerId });
+    assert.deepEqual(store.view(code).round.lockedOutPlayerIds, []);
+    assert.deepEqual(store.view(code).players, []);
+  });
+
+  test("works on an offline player and frees the nickname", () => {
+    const { store, code, alice } = setup();
+    store.disconnect("alice-socket");
+    const removed = store.remove("host-socket", { playerId: alice.playerId });
+    assert.deepEqual(removed, { code, removedSocketId: null });
+    assert.equal(store.resume("alice-socket-2", { code, token: alice.token }), null);
+    assert.notEqual(store.join("alice-socket-2", { code, name: "Alice" }).playerId, alice.playerId);
+  });
+
+  test("needs the host and a player of this session", () => {
+    const { store, code, alice } = setup();
+    const { playerId } = alice;
+    throwsCode(() => store.remove("host-socket", { playerId: 1 }), ErrorCodes.INVALID_PAYLOAD);
+    throwsCode(() => store.remove("bob-socket", { playerId }), ErrorCodes.NOT_HOST);
+    throwsCode(() => store.remove("stranger", { playerId }), ErrorCodes.NOT_IN_SESSION);
+    store.create("other-host-socket", { name: "Other host" });
+    throwsCode(() => store.remove("other-host-socket", { playerId }), ErrorCodes.PLAYER_NOT_FOUND);
+    assert.equal(store.view(code).players.length, 2);
+  });
+});
+
 describe("connections", () => {
   test("disconnect marks the seat offline and is a no-op for an unbound socket", () => {
     const { store, code } = setup();
